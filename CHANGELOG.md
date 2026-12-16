@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0]
+
+Download `LightAndroidEmulator_0.2.0_x64_Setup.exe` (installer) or
+`LightAndroidEmulator_0.2.0_x64_Portable.zip` (unzip and run `LightAndroidEmulator.exe`; keeps
+its data next to it). The first start unpacks Android, about 1.1 GB.
+
+- The Setup is now a real installer: installs for your user without admin rights, adds desktop and
+  Start menu shortcuts, and an uninstaller in Settings > Apps. Uninstalling asks before deleting the
+  apps and files inside the emulator.
+
 ## [0.1.0]
 
 First version. Download `LightAndroidEmulator_0.1.0_x64_Setup.exe` (single file) or

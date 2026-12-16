@@ -4,6 +4,7 @@
 #   2. the Tauri app for x86_64-pc-windows-gnu
 #   3. the starter, with the app and WebView2Loader.dll embedded
 #   4. the Android runtime, as a .tar.zst appended to the starter
+#   5. the Setup installer (NSIS) and the portable zip, both holding that .exe
 # Usage: tools/build-exe.sh [out-dir]   (default: release/)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -33,13 +34,19 @@ if [ ! -f "$build/runtime.tar.zst" ] || [ "${REBUILD_RUNTIME:-0}" = 1 ]; then
   (cd "$build/runtime" && bsdtar --format ustar -cf - .) | zstd -12 -T0 -q -f -o "$build/runtime.tar.zst"
 fi
 
-exe="$out/LightAndroidEmulator_${version}_x64_Setup.exe"
-python3 -I "$here/pack.py" "$starter" "$build/runtime.tar.zst" "$exe"
-(cd "$out" && sha256sum "$(basename "$exe")" > "$(basename "$exe").sha256")
+# The app itself: one .exe with the starter, the app and Android inside.
+app_exe="$build/LightAndroidEmulator.exe"
+python3 -I "$here/pack.py" "$starter" "$build/runtime.tar.zst" "$app_exe"
+
+# Setup: an installer (NSIS) that puts that .exe in
+# %LOCALAPPDATA%\Programs, with shortcuts and an uninstaller.
+setup="$out/LightAndroidEmulator_${version}_x64_Setup.exe"
+makensis -V2 -DVERSION="$version" -DAPP_EXE="$app_exe" -DROOT="$root" -DOUT="$setup" "$here/installer.nsi"
+(cd "$out" && sha256sum "$(basename "$setup")" > "$(basename "$setup").sha256")
 
 # Portable zip: the same .exe with portable.txt beside it, so it keeps its
 # data in a "data" folder next to itself instead of %LOCALAPPDATA%.
 zip="$out/LightAndroidEmulator_${version}_x64_Portable.zip"
-python3 -I "$here/portable-zip.py" "$exe" "$root/LICENSE" "$root/THIRD-PARTY.md" "$zip"
+python3 -I "$here/portable-zip.py" "$app_exe" "$root/LICENSE" "$root/THIRD-PARTY.md" "$zip"
 (cd "$out" && sha256sum "$(basename "$zip")" > "$(basename "$zip").sha256")
-ls -la "$exe" "$zip"
+ls -la "$setup" "$zip"
