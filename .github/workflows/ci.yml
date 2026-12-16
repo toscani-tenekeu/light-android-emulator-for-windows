@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Windows build and tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run build
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test
+      - name: Build the app (no Android inside)
+        run: npx tauri build --no-bundle
+
+  exe:
+    name: Single .exe with Android inside
+    # The data disk needs mkfs.ext4, so the full .exe is built on Linux.
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 libarchive-tools zstd qemu-utils qemu-system-data seabios e2fsprogs
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: runtime-${{ hashFiles('tools/runtime.env') }}
+      - run: tools/build-exe.sh release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LightAndroidEmulator
+          path: release/
+          compression-level: 0
+          retention-days: 7
+      # Like Rekko: a push to master whose version has no tag yet publishes
+      # that version (tag, release with notes from CHANGELOG.md, the .exe and
+      # the portable zip). A pushed v* tag does the same for that tag.
+      - name: Publish the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "$tag" ] || { echo "Tag $GITHUB_REF_NAME doesn't match the app version $version."; exit 1; }
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "$tag already exists, so this push publishes nothing. Raise the version to publish."
+            exit 0
+          fi
+          # Release notes: this version's section of CHANGELOG.md.
+          awk -v v="$version" '
+            /^## / { if (on) exit; if (index($0, "[" v "]") || $2 == v) { on = 1; next } }
+            on { print }' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $version."; exit 1; }
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Light Android Emulator $version" --notes-file notes.md --latest

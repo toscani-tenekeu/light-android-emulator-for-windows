@@ -1,0 +1,27 @@
+[package]
+name = "lae-launcher"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Starter for Light Android Emulator: unpacks the app from this one .exe and runs it"
+publish = false
+
+[[bin]]
+name = "lae-launcher"
+path = "src/main.rs"
+
+[dependencies]
+ruzstd = "0.8"
+tar = "0.4"
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[workspace]

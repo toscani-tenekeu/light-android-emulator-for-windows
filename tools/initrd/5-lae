@@ -1,0 +1,22 @@
+#
+# Light Android Emulator for Windows: boot settings for the host app.
+# Replaces setup_dpi (scripts/4-dpi) and keeps what it did.
+#
+
+setup_dpi()
+{
+	if [ -n "$DPI" ]; then
+		grep -v ro.sf.lcd_density default.prop > tmp.prop
+		echo ro.sf.lcd_density=$DPI >> tmp.prop
+		mv tmp.prop default.prop
+	fi
+	# ADB over TCP for the host app. The VM's port 5555 is reachable
+	# only through QEMU's forward on the host's 127.0.0.1.
+	if [ -n "$LAE" ]; then
+		grep -v -e '^ro.adb.secure=' -e '^service.adb.tcp.port=' -e '^persist.sys.usb.config=' default.prop > tmp.prop
+		echo ro.adb.secure=0 >> tmp.prop
+		echo service.adb.tcp.port=5555 >> tmp.prop
+		echo persist.sys.usb.config=adb >> tmp.prop
+		mv tmp.prop default.prop
+	fi
+}
