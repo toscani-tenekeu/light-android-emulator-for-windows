@@ -2,14 +2,14 @@
 
 A small Android emulator for Windows, built with Rust ([Tauri 2](https://tauri.app)) and [SolidJS](https://www.solidjs.com). Its look follows [Rekko](https://github.com/toscani-tenekeu/rekko).
 
-The release is **one .exe** with everything inside: the app, the QEMU engine and an Android 9 (Android-x86) image. No installer, no Android Studio, no adb.
+The app is **one .exe** with everything inside: the app, the QEMU engine and an Android 9 (Android-x86) image. No Android Studio, no adb. Get it as an installer or as a portable zip.
 
 ## Use it
 
 1. Download from the releases page:
-   - `LightAndroidEmulator_<version>_x64_Setup.exe`: one file, keeps its data in `%LOCALAPPDATA%\LightAndroidEmulator`.
-   - `LightAndroidEmulator_<version>_x64_Portable.zip`: unzip anywhere (a USB drive works) and run `LightAndroidEmulator.exe`. Everything stays in the `data` folder next to it.
-2. Run it. The first start unpacks Android (about 1.1 GB). Later starts skip this.
+   - `LightAndroidEmulator_<version>_x64_Setup.exe`: the installer. It installs for your user only (no admin rights), adds a desktop and Start menu shortcut, and an uninstaller in Settings > Apps. Android's data goes to `%LOCALAPPDATA%\LightAndroidEmulator`.
+   - `LightAndroidEmulator_<version>_x64_Portable.zip`: nothing to install. Unzip anywhere (a USB drive works) and run `LightAndroidEmulator.exe`. Everything stays in the `data` folder next to it.
+2. Start it. The first start unpacks Android (about 1.1 GB). Later starts skip this.
 3. Android starts by itself. The first boot takes a few minutes, later boots are faster.
 4. To install an app, drag an `.apk` file onto the window, or press the download button on the right.
 
@@ -47,7 +47,7 @@ Virtualization must also be on in the PC's BIOS/UEFI (Intel VT-x or AMD-V). The 
 The full .exe is built on Linux, cross-compiled with mingw-w64:
 
 ```sh
-sudo apt install mingw-w64 libarchive-tools zstd qemu-utils qemu-system-data seabios e2fsprogs
+sudo apt install mingw-w64 libarchive-tools zstd qemu-utils qemu-system-data seabios e2fsprogs nsis
 rustup target add x86_64-pc-windows-gnu
 npm ci
 tools/build-exe.sh            # writes release/LightAndroidEmulator_<version>_x64_Setup.exe and _Portable.zip
@@ -56,6 +56,8 @@ tools/build-exe.sh            # writes release/LightAndroidEmulator_<version>_x6
 A push to `master` whose version has no tag yet builds both files on GitHub Actions and publishes the release, with notes from `CHANGELOG.md` (same as Rekko).
 
 `tools/build-runtime.sh` downloads the pinned QEMU and Android files (`tools/runtime.env`, checked by SHA-256), and `tools/pack.py` appends them to the starter.
+
+`tools/installer.nsi` is the Setup (NSIS, built with `makensis`). It installs that one .exe to `%LOCALAPPDATA%\Programs\Light Android Emulator`. Uninstalling removes the unpacked app and Android, and asks before deleting the apps and files inside the emulator.
 
 How the one file works: `launcher/` is a tiny starter. It holds the app and `WebView2Loader.dll` (embedded at build time) and has the Android runtime appended after it. On start it unpacks the app (a few MB, once per version) and runs it, and the app unpacks the runtime with a progress screen.
 

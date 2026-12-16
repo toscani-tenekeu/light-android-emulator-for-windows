@@ -37,7 +37,6 @@ jobs:
   exe:
     name: Single .exe with Android inside
     # The data disk needs mkfs.ext4, so the full .exe is built on Linux.
-    if: github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-24.04
     permissions:
@@ -54,7 +53,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 libarchive-tools zstd qemu-utils qemu-system-data seabios e2fsprogs
+          sudo apt-get install -y mingw-w64 libarchive-tools zstd qemu-utils qemu-system-data seabios e2fsprogs nsis
       - uses: actions/cache@v4
         with:
           path: .cache
