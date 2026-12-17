@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1]
+
+Download `LightAndroidEmulator_0.2.1_x64_Setup.exe` (installer) or
+`LightAndroidEmulator_0.2.1_x64_Portable.zip`.
+
+- Fixed: on Windows the window showed "localhost refused to connect" instead of the app. The
+  release build now carries its own interface.
+
 ## [0.2.0]
 
 Download `LightAndroidEmulator_0.2.0_x64_Setup.exe` (installer) or
