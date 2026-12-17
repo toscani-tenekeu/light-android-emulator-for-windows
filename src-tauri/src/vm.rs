@@ -181,6 +181,24 @@ pub struct Vm {
     pub log: Arc<Mutex<String>>,
     pub started: Instant,
     pub size: (u32, u32),
+    /// Why the hardware accelerator was skipped, when QEMU fell back to software.
+    pub fallback: Option<String>,
+}
+
+/// The useful line of a QEMU error, without the program path in front.
+pub fn short_error(log: &str) -> String {
+    let line = log
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .find(|l| l.to_ascii_lowercase().contains("whpx") || l.to_ascii_lowercase().contains("accel"))
+        .or_else(|| log.lines().map(str::trim).filter(|l| !l.is_empty()).next_back())
+        .unwrap_or("");
+    let line = match line.find(".exe: ") {
+        Some(i) => &line[i + 6..],
+        None => line.strip_prefix("qemu-system-x86_64: ").unwrap_or(line),
+    };
+    line.chars().take(200).collect()
 }
 
 fn spawn(img: &Images, args: &[String], log: Arc<Mutex<String>>) -> std::io::Result<Child> {
@@ -223,6 +241,7 @@ impl Vm {
             a => vec![a],
         };
         let mut last_error = String::new();
+        let mut fallback = None;
         for accel in order {
             let ports = Ports::pick().map_err(|e| e.to_string())?;
             let log = Arc::new(Mutex::new(String::new()));
@@ -244,7 +263,7 @@ impl Vm {
                 std::thread::sleep(Duration::from_millis(150));
             }
             if up {
-                return Ok(Vm { child, ports, accel, log, started: Instant::now(), size: s.profile.size() });
+                return Ok(Vm { child, ports, accel, log, started: Instant::now(), size: s.profile.size(), fallback });
             }
             let _ = child.kill();
             let _ = child.wait();
@@ -252,6 +271,9 @@ impl Vm {
                 last_error = format!("QEMU didn't open its control port: {}", log.lock().trim());
             }
             log::warn!("{accel:?} failed: {last_error}");
+            if accel != Accel::Tcg {
+                fallback = Some(short_error(&log.lock()));
+            }
         }
         Err(last_error)
     }
@@ -368,6 +390,15 @@ mod tests {
         let s = Settings { memory_mb: 100, cpus: 99, ..Settings::default() }.sanitized();
         assert_eq!(s.memory_mb, 1536);
         assert!(s.cpus <= 8 && s.cpus >= 1);
+    }
+
+    #[test]
+    fn shortens_qemu_errors() {
+        assert_eq!(
+            short_error("C:\\x\\qemu-system-x86_64.exe: WHPX: No accelerator found, hr=80070057\n"),
+            "WHPX: No accelerator found, hr=80070057"
+        );
+        assert_eq!(short_error("qemu-system-x86_64: -accel whpx: failed\nother"), "-accel whpx: failed");
     }
 
     #[test]

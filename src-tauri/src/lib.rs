@@ -1,4 +1,5 @@
 pub mod adb;
+pub mod hw;
 pub mod payload;
 pub mod runtime;
 pub mod vm;
@@ -35,6 +36,8 @@ pub struct VmState {
     pub height: u32,
     pub message: Option<String>,
     pub boot_seconds: Option<u64>,
+    /// QEMU's reason for skipping hardware speed-up, when it fell back.
+    pub accel_error: Option<String>,
 }
 
 #[derive(Default)]
@@ -189,13 +192,15 @@ fn start_vm(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
             let mut g = inner.lock();
             g.vm = Some(vm);
         }
+        let accel_error = inner.lock().vm.as_ref().and_then(|v| v.fallback.clone());
         let note = (settings.accel == Accel::Auto && accel == Accel::Tcg && cfg!(windows))
-            .then(|| "Windows Hypervisor Platform is off, so Android runs in slow software mode. Turn it on in Settings for full speed.".to_string());
+            .then(|| "Hardware speed-up isn't available, so Android runs in slow software mode. Settings shows why.".to_string());
         emit_state(&app, &inner, |s| {
             s.phase = "booting".into();
             s.accel = Some(accel_name(accel));
             s.ws_port = Some(ws);
             s.message = note;
+            s.accel_error = accel_error;
         });
 
         // Watch the VM: boot completion, then whether it is still running.
@@ -425,12 +430,32 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// What hardware speed-up needs on this PC, and which piece is missing.
+#[tauri::command]
+fn hw_status() -> hw::HwStatus {
+    hw::status()
+}
+
 /// Opens Windows Features, where "Windows Hypervisor Platform" is turned on.
+/// It needs admin rights, so Windows asks for them (UAC) first.
 #[tauri::command]
 fn open_windows_features() -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("optionalfeatures.exe").spawn().map(|_| ()).map_err(|e| e.to_string())
+        use std::ffi::c_void;
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(hwnd: *mut c_void, op: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
+        }
+        let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let (op, file) = (wide("runas"), wide("optionalfeatures.exe"));
+        const SW_SHOWNORMAL: i32 = 1;
+        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+        match r {
+            r if r > 32 => Ok(()),
+            5 => Err("Windows Features needs admin rights. Choose Yes when Windows asks.".into()),
+            r => Err(format!("Couldn't open Windows Features (error {r}).")),
+        }
     }
     #[cfg(not(windows))]
     Err("Only on Windows".into())
@@ -470,6 +495,7 @@ pub fn run() {
             reveal,
             open_url,
             open_windows_features,
+            hw_status,
             wipe_data,
         ])
         .build(tauri::generate_context!())

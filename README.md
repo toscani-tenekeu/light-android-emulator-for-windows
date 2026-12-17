@@ -21,16 +21,17 @@ The mouse works as a finger. The keyboard types into Android while the screen ha
 
 Without hardware speed-up Android still runs, but slowly. To turn it on:
 
-1. Settings in the app, then **Open Windows Features** (or run `optionalfeatures.exe`).
+1. Settings in the app, then **Open Windows Features** (Windows asks for admin rights), or run `optionalfeatures.exe` as administrator.
 2. Tick **Windows Hypervisor Platform**, press OK, restart the PC.
 
-Virtualization must also be on in the PC's BIOS/UEFI (Intel VT-x or AMD-V). The app says when it is running without speed-up.
+Virtualization must also be on in the PC's BIOS/UEFI (Intel VT-x or AMD-V). Task Manager's "Virtualization: Enabled" only means this BIOS part. Settings checks each part and says which one is missing.
 
 ### Settings
 
 - **Device:** phone (720 x 1280) or tablet (1280 x 800)
 - **Memory** and **processor cores** given to Android
-- **Speed-up:** hardware (WHPX) or software only
+- **Speed-up:** hardware (WHPX) or software only, with what is missing when hardware is off
+- **Theme:** dark or light
 - **Erase Android:** deletes every app and file inside the emulator
 
 ## Limits of version 0.1

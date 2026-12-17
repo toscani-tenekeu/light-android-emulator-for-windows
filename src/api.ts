@@ -20,6 +20,14 @@ export interface VmState {
   height: number;
   message?: string | null;
   bootSeconds?: number | null;
+  accelError?: string | null;
+}
+
+export interface HwStatus {
+  state: "ready" | "firmware_off" | "feature_off" | "hypervisor_off" | "unsupported";
+  firmware?: boolean | null;
+  feature: boolean;
+  hypervisor: boolean;
 }
 
 export interface AppInfo {
@@ -63,5 +71,6 @@ export const api = {
   reveal: (path: string) => invoke<void>("reveal", { path }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   openWindowsFeatures: () => invoke<void>("open_windows_features"),
+  hwStatus: () => invoke<HwStatus>("hw_status"),
   wipeData: () => invoke<void>("wipe_data"),
 };

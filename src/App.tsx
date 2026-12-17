@@ -2,8 +2,9 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } f
 import { createStore, produce } from "solid-js/store";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, errorText, type AppInfo, type InstallEvent, type Key, type Settings, type VmState } from "./api";
+import { api, errorText, type AppInfo, type HwStatus, type InstallEvent, type Key, type Settings, type VmState } from "./api";
 import { CanvasSurface, connect, type Connection } from "./rfb";
 import { keysym, scancode } from "./keys";
 import { buttonMask, formatBytes, formatClock, toFramebuffer } from "./util";
@@ -27,7 +28,8 @@ const IconApk = () => <Icon><path d="M10 3.5v9" /><path d="m6.5 9 3.5 3.5L13.5 9
 const IconApps = () => <Icon><rect x="3.5" y="3.5" width="5" height="5" rx="1.2" /><rect x="11.5" y="3.5" width="5" height="5" rx="1.2" /><rect x="3.5" y="11.5" width="5" height="5" rx="1.2" /><rect x="11.5" y="11.5" width="5" height="5" rx="1.2" /></Icon>;
 const IconPin = () => <Icon><path d="M7.5 3h5M8.5 3v4.5L6 10.5h8l-2.5-3V3M10 10.5V17" /></Icon>;
 const IconUnpin = () => <Icon><path d="M7.5 3h5M8.5 3v4.5L6 10.5h8l-2.5-3V3M10 10.5V17M3.5 3.5l13 13" /></Icon>;
-const IconGear = () => <Icon><circle cx="10" cy="10" r="2.5" /><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" /></Icon>;
+// Settings: three sliders, so it can't be mistaken for a brightness control.
+const IconGear = () => <Icon><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" /><circle cx="7" cy="5.5" r="1.8" fill="var(--surface)" /><circle cx="13" cy="10" r="1.8" fill="var(--surface)" /><circle cx="8.5" cy="14.5" r="1.8" fill="var(--surface)" /></Icon>;
 const IconX = () => <Icon><path d="m5 5 10 10M15 5 5 15" /></Icon>;
 const IconPlay = () => <Icon><path d="M7 5v10l8-5z" /></Icon>;
 const IconTrash = () => <Icon><path d="M4 6h12M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6" /></Icon>;
@@ -63,6 +65,19 @@ export default function App() {
   const [runtimeError, setRuntimeError] = createSignal("");
   const [unpack, setUnpack] = createSignal({ done: 0, total: 0 });
   const [view, setView] = createSignal<View>("device");
+  const [hw, setHw] = createSignal<HwStatus | null>(null);
+  // Dark or light, kept between runs. The title bar follows too.
+  const [theme, setThemeSignal] = createSignal<"dark" | "light">(localStorage.getItem("lae.theme") === "light" ? "light" : "dark");
+  createEffect(() => {
+    const t = theme();
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem("lae.theme", t);
+    getCurrentWindow().setTheme(t).catch(() => {});
+  });
+  // Check hardware speed-up each time Settings opens or Android starts.
+  createEffect(() => {
+    if (view() === "settings" || vm().phase === "booting") api.hwStatus().then(setHw).catch(() => {});
+  });
   // The side menu hides itself and slides out when the mouse comes to the
   // left edge, unless it is locked open. The choice is kept between runs.
   const [railPinned, setRailPinned] = createSignal(localStorage.getItem("lae.menuLocked") === "1");
@@ -418,13 +433,37 @@ export default function App() {
             <Field label="Speed-up">
               <Choice value={settings()!.accel === "tcg" ? "tcg" : "auto"} options={[["auto", "Hardware"], ["tcg", "Software only"]]} onChange={(v) => saveSettings({ accel: v as Settings["accel"] })} />
               <small class="note">
-                Hardware speed-up uses Windows Hypervisor Platform. When it's off, Android runs, but slowly.{" "}
-                <Show when={vm().accel === "tcg"}><b>Android is running without it now.</b></Show>
+                <Show when={hw()?.state === "ready" && vm().accel === "whpx"}>
+                  <b class="ok">Hardware speed-up is on.</b>
+                </Show>
+                <Show when={hw()?.state === "ready" && vm().accel !== "whpx"}>
+                  Windows Hypervisor Platform is on and running.{" "}
+                  <Show when={vm().accel === "tcg" && vm().accelError}>
+                    <b>But QEMU couldn't use it, so Android runs slowly: {vm().accelError}</b>
+                  </Show>
+                </Show>
+                <Show when={hw()?.state === "feature_off"}>
+                  <b>Virtualization is on, but the Windows feature "Windows Hypervisor Platform" is off.</b> Task Manager's "Virtualization: Enabled" only covers the BIOS setting. Turn the feature on and restart the PC for full speed.
+                </Show>
+                <Show when={hw()?.state === "hypervisor_off"}>
+                  <b>Windows Hypervisor Platform is installed, but the Windows hypervisor isn't running.</b> Restart the PC. If that doesn't help, run <code>bcdedit /set hypervisorlaunchtype auto</code> in a terminal opened as administrator, then restart.
+                </Show>
+                <Show when={hw()?.state === "firmware_off"}>
+                  <b>Virtualization is off in the BIOS.</b> Turn on SVM (AMD) or VT-x (Intel) in the BIOS/UEFI setup, then turn on Windows Hypervisor Platform.
+                </Show>
+                <Show when={!hw() || hw()?.state === "unsupported"}>
+                  Hardware speed-up uses Windows Hypervisor Platform. Without it, Android runs, but slowly.
+                </Show>
               </small>
-              <button type="button" class="path" onClick={() => api.openWindowsFeatures().catch((e) => toast({ title: errorText(e), kind: "error" }))}>
-                <IconFolder />
-                <span>Open Windows Features, tick Windows Hypervisor Platform, restart the PC</span>
-              </button>
+              <Show when={hw()?.state === "feature_off" || hw()?.state === "firmware_off"}>
+                <button type="button" class="path" onClick={() => api.openWindowsFeatures().catch((e) => toast({ title: errorText(e), kind: "error" }))}>
+                  <IconFolder />
+                  <span>Open Windows Features (asks for admin), tick Windows Hypervisor Platform, restart the PC</span>
+                </button>
+              </Show>
+            </Field>
+            <Field label="Theme">
+              <Choice value={theme()} options={[["dark", "Dark"], ["light", "Light"]]} onChange={(v) => setThemeSignal(v as "dark" | "light")} />
             </Field>
             <small class="note">Device, memory and core changes apply the next time Android starts.</small>
             <Field label="Storage">
