@@ -5,6 +5,11 @@ pub mod vm;
 
 mod logger;
 
+// A release build without tauri/custom-protocol opens http://localhost:1420
+// (the Vite dev server) instead of the bundled UI. Refuse to build it.
+#[cfg(all(dev, not(debug_assertions)))]
+compile_error!("release builds need --features tauri/custom-protocol, or the app loads http://localhost:1420");
+
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::fs::File;

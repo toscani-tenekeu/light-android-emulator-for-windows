@@ -19,7 +19,9 @@ cd "$root"
 [ -d node_modules ] || npm ci
 npm run build
 
-(cd src-tauri && cargo build --release --target $target --bin light-android-emulator)
+# tauri/custom-protocol makes the app load the bundled dist/ instead of the
+# dev server at http://localhost:1420 (the Tauri CLI adds it, plain cargo does not).
+(cd src-tauri && cargo build --release --target $target --bin light-android-emulator --features tauri/custom-protocol)
 rel=$root/src-tauri/target/$target/release
 rm -rf "$build/app" && mkdir -p "$build/app"
 cp "$rel/light-android-emulator.exe" "$build/app/LightAndroidEmulator.exe"
