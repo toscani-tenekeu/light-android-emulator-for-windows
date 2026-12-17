@@ -6,6 +6,9 @@ import "@fontsource/martian-mono/600.css";
 import "./styles.css";
 import App from "./App";
 
+// Apply the saved theme before the first paint.
+document.documentElement.dataset.theme = localStorage.getItem("lae.theme") === "light" ? "light" : "dark";
+
 // Block the browser context menu / reload shortcuts so it feels like a native app.
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 window.addEventListener("keydown", (e) => {

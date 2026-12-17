@@ -33,6 +33,7 @@ fn main() {
     let t = Instant::now();
     let vm = vm::Vm::start(&settings, &images).expect("start");
     println!("QEMU up with {:?}, VNC websocket on 127.0.0.1:{}, ADB on {}", vm.accel, vm.ports.websocket, vm.adb_addr());
+    println!("hardware speed-up check: {:?}", lae_lib::hw::status());
     if args.iter().any(|a| a == "--smoke") {
         // QEMU opens its control port before it builds the devices, so a
         // missing ROM file still ends it a moment later: give it time.

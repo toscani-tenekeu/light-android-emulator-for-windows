@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0]
+
+Download `LightAndroidEmulator_0.4.0_x64_Setup.exe` (installer) or
+`LightAndroidEmulator_0.4.0_x64_Portable.zip`.
+
+- Fixed: "Open Windows Features" failed with "The requested operation requires elevation (os error
+  740)". Windows now asks for admin rights for that step only.
+- Settings now says exactly why hardware speed-up is off: virtualization off in the BIOS, the
+  Windows Hypervisor Platform feature off, the Windows hypervisor not running, or QEMU's own error.
+  Task Manager's "Virtualization: Enabled" covers the BIOS setting only.
+- New settings icon (sliders), so it no longer looks like a brightness control.
+- Dark and light themes, in Settings.
+
 ## [0.3.0]
 
 Download `LightAndroidEmulator_0.3.0_x64_Setup.exe` (installer) or
