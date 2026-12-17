@@ -36,9 +36,15 @@ trap 'rm -rf "$work"' EXIT
 python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$wheel" "$work/wheel"
 cp -r "$work/wheel/quicksand_qemu/bin/." "$out/qemu/"
 rm -f "$out/qemu/qemu-img.EXE"
-# Option ROMs the wheel leaves out: the VGA BIOS and the APIC helper.
-cp /usr/share/seabios/vgabios-stdvga.bin "$out/qemu/share/qemu/"
+# Option ROMs the wheel leaves out: the VGA BIOSes (virtio-vga is the one the
+# app uses) and the APIC helper.
+cp /usr/share/seabios/vgabios-virtio.bin /usr/share/seabios/vgabios-stdvga.bin "$out/qemu/share/qemu/"
 cp /usr/share/qemu/kvmvapic.bin "$out/qemu/share/qemu/"
+# Every ROM the app's QEMU command line loads (see src-tauri/src/vm.rs):
+# QEMU on Windows looks only in this folder, so a missing one stops Android.
+for rom in bios-256k.bin vgabios-virtio.bin kvmvapic.bin linuxboot_dma.bin; do
+  [ -s "$out/qemu/share/qemu/$rom" ] || { echo "runtime: $rom is missing from qemu/share/qemu" >&2; exit 1; }
+done
 cp "$work/wheel/quicksand_qemu-"*.dist-info/METADATA "$out/qemu/licenses/quicksand-qemu-METADATA.txt" 2>/dev/null || true
 
 # Android: kernel and the ISO as published; the initrd gets one extra script
@@ -64,7 +70,7 @@ QEMU (GPL-2.0): Windows build from the quicksand-qemu wheel
   sha256 $QEMU_WHEEL_SHA256
   QEMU source: https://gitlab.com/qemu-project/qemu
   License texts: qemu/licenses/
-Firmware: SeaBIOS VGA BIOS (LGPL-3.0) and QEMU kvmvapic.bin (GPL-2.0), from Ubuntu packages
+Firmware: SeaBIOS VGA BIOSes (LGPL-3.0) and QEMU kvmvapic.bin (GPL-2.0), from Ubuntu packages
   seabios and qemu-system-data; source: https://www.seabios.org and the QEMU tree.
 Android-x86 9.0-r2 (Apache-2.0, GPL-2.0 for the kernel)
   $ANDROID_ISO_URL

@@ -25,6 +25,8 @@ const IconRotate = () => <Icon><path d="M15.5 9.5A5.5 5.5 0 1 1 13.6 5" /><path 
 const IconShot = () => <Icon><path d="M3.5 7V5.5a2 2 0 0 1 2-2H7M13 3.5h1.5a2 2 0 0 1 2 2V7M16.5 13v1.5a2 2 0 0 1-2 2H13M7 16.5H5.5a2 2 0 0 1-2-2V13" /><circle cx="10" cy="10" r="2.5" /></Icon>;
 const IconApk = () => <Icon><path d="M10 3.5v9" /><path d="m6.5 9 3.5 3.5L13.5 9" /><path d="M4 14.5v1a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1" /></Icon>;
 const IconApps = () => <Icon><rect x="3.5" y="3.5" width="5" height="5" rx="1.2" /><rect x="11.5" y="3.5" width="5" height="5" rx="1.2" /><rect x="3.5" y="11.5" width="5" height="5" rx="1.2" /><rect x="11.5" y="11.5" width="5" height="5" rx="1.2" /></Icon>;
+const IconPin = () => <Icon><path d="M7.5 3h5M8.5 3v4.5L6 10.5h8l-2.5-3V3M10 10.5V17" /></Icon>;
+const IconUnpin = () => <Icon><path d="M7.5 3h5M8.5 3v4.5L6 10.5h8l-2.5-3V3M10 10.5V17M3.5 3.5l13 13" /></Icon>;
 const IconGear = () => <Icon><circle cx="10" cy="10" r="2.5" /><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" /></Icon>;
 const IconX = () => <Icon><path d="m5 5 10 10M15 5 5 15" /></Icon>;
 const IconPlay = () => <Icon><path d="M7 5v10l8-5z" /></Icon>;
@@ -61,6 +63,26 @@ export default function App() {
   const [runtimeError, setRuntimeError] = createSignal("");
   const [unpack, setUnpack] = createSignal({ done: 0, total: 0 });
   const [view, setView] = createSignal<View>("device");
+  // The side menu hides itself and slides out when the mouse comes to the
+  // left edge, unless it is locked open. The choice is kept between runs.
+  const [railPinned, setRailPinned] = createSignal(localStorage.getItem("lae.menuLocked") === "1");
+  const [railHover, setRailHover] = createSignal(false);
+  let railTimer = 0;
+  const railOpen = () => railPinned() || railHover() || view() !== "device";
+  const railEnter = () => {
+    clearTimeout(railTimer);
+    setRailHover(true);
+  };
+  const railLeave = () => {
+    clearTimeout(railTimer);
+    railTimer = window.setTimeout(() => setRailHover(false), 280);
+  };
+  const toggleRailPin = () => {
+    const next = !railPinned();
+    setRailPinned(next);
+    localStorage.setItem("lae.menuLocked", next ? "1" : "0");
+    if (!next) setRailHover(false);
+  };
   const [toasts, setToasts] = createStore<Toast[]>([]);
   const [dropping, setDropping] = createSignal(false);
   const [confirmReq, setConfirmReq] = createSignal<ConfirmReq | null>(null);
@@ -169,6 +191,15 @@ export default function App() {
     }
   }
 
+  const [pendingApks, setPendingApks] = createSignal<string[]>([]);
+  createEffect(() => {
+    if (running() && pendingApks().length) {
+      const apks = pendingApks();
+      setPendingApks([]);
+      void installFiles(apks);
+    }
+  });
+
   async function installFiles(paths: string[]) {
     const apks = paths.filter((p) => p.toLowerCase().endsWith(".apk"));
     if (!apks.length) {
@@ -176,7 +207,11 @@ export default function App() {
       return;
     }
     if (!running()) {
-      toast({ title: "Android is still starting", detail: "Drop the APK again once the home screen shows.", kind: "error" });
+      // Keep them and install once Android is up, so a drop never gets lost.
+      const queued = [...pendingApks(), ...apks.filter((p) => !pendingApks().includes(p))];
+      setPendingApks(queued);
+      const n = queued.length;
+      toast({ title: n === 1 ? "1 app will be installed" : `${n} apps will be installed`, detail: "As soon as Android has started.", kind: "info" });
       return;
     }
     for (const p of apks) {
@@ -274,6 +309,27 @@ export default function App() {
   return (
     <div class="app" classList={{ dropping: dropping() }}>
       <div class="body">
+        <Show when={!railPinned()}>
+          <div class="rail-edge" classList={{ hidden: railOpen() }} onMouseEnter={railEnter} onMouseLeave={railLeave} aria-hidden="true" />
+        </Show>
+        <nav class="rail" classList={{ pinned: railPinned(), open: railOpen() }} aria-label="Device controls" onMouseEnter={railEnter} onMouseLeave={railLeave} onFocusIn={railEnter} onFocusOut={railLeave}>
+          <RailBtn label={on() ? "Turn off" : "Turn on"} onClick={() => (on() ? stop() : start())} disabled={runtime() !== "ready" || vm().phase === "stopping"} class={on() ? "live" : ""}>
+            <IconPower />
+          </RailBtn>
+          <span class="rail-gap" />
+          <RailBtn label="Volume up" onClick={() => press("volume_up")} disabled={!running()}><IconVolUp /></RailBtn>
+          <RailBtn label="Volume down" onClick={() => press("volume_down")} disabled={!running()}><IconVolDown /></RailBtn>
+          <RailBtn label="Rotate" onClick={() => api.rotate().catch((e) => toast({ title: errorText(e), kind: "error" }))} disabled={!running()}><IconRotate /></RailBtn>
+          <RailBtn label="Screenshot" onClick={screenshot} disabled={!on()}><IconShot /></RailBtn>
+          <span class="rail-gap" />
+          <RailBtn label="Install APK" onClick={pickApk} disabled={!running()}><IconApk /></RailBtn>
+          <RailBtn label="Apps" onClick={() => setView(view() === "apps" ? "device" : "apps")} class={view() === "apps" ? "open" : ""}><IconApps /></RailBtn>
+          <span class="rail-fill" />
+          <RailBtn label="Settings" onClick={() => setView(view() === "settings" ? "device" : "settings")} class={view() === "settings" ? "open" : ""}><IconGear /></RailBtn>
+          <RailBtn label={railPinned() ? "Hide the menu automatically" : "Lock the menu open"} onClick={toggleRailPin} class={railPinned() ? "open" : ""}>
+            {railPinned() ? <IconUnpin /> : <IconPin />}
+          </RailBtn>
+        </nav>
         <main class="stage">
           <Show when={runtime() === "ready"} fallback={<Setup state={runtime()} error={runtimeError()} progress={unpack()} onRetry={prepare} />}>
             <Show
@@ -291,7 +347,7 @@ export default function App() {
                 </div>
               }
             >
-              <Screen vm={vm()} canvas={(c) => (canvasRef = c)} />
+              <Screen vm={vm()} canvas={(c) => (canvasRef = c)} running={running()} press={press} />
               <Show when={busy()}>
                 <div class="chip">
                   <span class="spinner" />
@@ -309,25 +365,6 @@ export default function App() {
           </Show>
         </main>
 
-        <nav class="rail" aria-label="Device controls">
-          <RailBtn label={on() ? "Turn off" : "Turn on"} onClick={() => (on() ? stop() : start())} disabled={runtime() !== "ready" || vm().phase === "stopping"} class={on() ? "live" : ""}>
-            <IconPower />
-          </RailBtn>
-          <span class="rail-gap" />
-          <RailBtn label="Back" onClick={() => press("back")} disabled={!running()}><IconBack /></RailBtn>
-          <RailBtn label="Home" onClick={() => press("home")} disabled={!running()}><IconHome /></RailBtn>
-          <RailBtn label="Recent apps" onClick={() => press("recents")} disabled={!running()}><IconRecents /></RailBtn>
-          <span class="rail-gap" />
-          <RailBtn label="Volume up" onClick={() => press("volume_up")} disabled={!running()}><IconVolUp /></RailBtn>
-          <RailBtn label="Volume down" onClick={() => press("volume_down")} disabled={!running()}><IconVolDown /></RailBtn>
-          <RailBtn label="Rotate" onClick={() => api.rotate().catch((e) => toast({ title: errorText(e), kind: "error" }))} disabled={!running()}><IconRotate /></RailBtn>
-          <RailBtn label="Screenshot" onClick={screenshot} disabled={!on()}><IconShot /></RailBtn>
-          <span class="rail-gap" />
-          <RailBtn label="Install APK" onClick={pickApk} disabled={!running()}><IconApk /></RailBtn>
-          <RailBtn label="Apps" onClick={() => setView(view() === "apps" ? "device" : "apps")} class={view() === "apps" ? "open" : ""}><IconApps /></RailBtn>
-          <span class="rail-fill" />
-          <RailBtn label="Settings" onClick={() => setView(view() === "settings" ? "device" : "settings")} class={view() === "settings" ? "open" : ""}><IconGear /></RailBtn>
-        </nav>
 
         <Show when={view() === "apps"}>
           <aside class="sheet">
@@ -508,7 +545,11 @@ function Setup(props: { state: string; error: string; progress: { done: number; 
 }
 
 /** The device screen: VNC frames drawn to a canvas, mouse and keys sent back. */
-function Screen(props: { vm: VmState; canvas: (c: HTMLCanvasElement) => void }) {
+// The phone body around the screen: side bezel and the navigation bar below it.
+const PHONE_PAD = 10;
+const NAV_H = 50;
+
+function Screen(props: { vm: VmState; canvas: (c: HTMLCanvasElement) => void; running: boolean; press: (k: Key) => void }) {
   let canvas!: HTMLCanvasElement;
   let frame!: HTMLDivElement;
   const [fb, setFb] = createSignal({ w: props.vm.width || 720, h: props.vm.height || 1280 });
@@ -523,9 +564,9 @@ function Screen(props: { vm: VmState; canvas: (c: HTMLCanvasElement) => void }) 
     props.canvas(canvas);
     const stage = frame.parentElement!;
     const ro = new ResizeObserver(() => {
-      const pad = 28;
-      const aw = stage.clientWidth - pad * 2;
-      const ah = stage.clientHeight - pad * 2;
+      const pad = 24;
+      const aw = stage.clientWidth - pad * 2 - PHONE_PAD * 2;
+      const ah = stage.clientHeight - pad * 2 - PHONE_PAD - NAV_H;
       const { w, h } = fb();
       const scale = Math.min(aw / w, ah / h);
       setBox({ w: Math.max(0, Math.floor(w * scale)), h: Math.max(0, Math.floor(h * scale)) });
@@ -599,7 +640,8 @@ function Screen(props: { vm: VmState; canvas: (c: HTMLCanvasElement) => void }) 
   }
 
   return (
-    <div class="bezel" ref={frame} style={{ width: `${box().w}px`, height: `${box().h}px` }}>
+    <div class="phone" ref={frame} style={{ padding: `${PHONE_PAD}px ${PHONE_PAD}px 0` }}>
+    <div class="bezel" style={{ width: `${box().w}px`, height: `${box().h}px` }}>
       <canvas
         ref={canvas}
         class="screen"
@@ -615,6 +657,12 @@ function Screen(props: { vm: VmState; canvas: (c: HTMLCanvasElement) => void }) 
       <Show when={!connected()}>
         <div class="screen-wait"><span class="spinner" /></div>
       </Show>
+    </div>
+    <nav class="navbar" style={{ height: `${NAV_H}px` }} aria-label="Android navigation">
+      <button type="button" class="nav-btn" onClick={() => props.press("back")} disabled={!props.running} aria-label="Back" title="Back"><IconBack /></button>
+      <button type="button" class="nav-btn" onClick={() => props.press("home")} disabled={!props.running} aria-label="Home" title="Home"><IconHome /></button>
+      <button type="button" class="nav-btn" onClick={() => props.press("recents")} disabled={!props.running} aria-label="Recent apps" title="Recent apps"><IconRecents /></button>
+    </nav>
     </div>
   );
 }

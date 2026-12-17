@@ -3,6 +3,7 @@
 //!
 //!   LAE_RUNTIME=/path/to/runtime lae-cli [--tcg] [--apk app.apk] [--keep]
 //!   LAE_PAYLOAD_EXE=LightAndroidEmulator.exe lae-cli ...   (unpacks the .exe's payload first)
+//!   LAE_RUNTIME=... lae-cli --tcg --smoke   (only checks that QEMU starts and keeps running)
 
 use lae_lib::{adb, payload, runtime, vm};
 use std::time::{Duration, Instant};
@@ -32,6 +33,20 @@ fn main() {
     let t = Instant::now();
     let vm = vm::Vm::start(&settings, &images).expect("start");
     println!("QEMU up with {:?}, VNC websocket on 127.0.0.1:{}, ADB on {}", vm.accel, vm.ports.websocket, vm.adb_addr());
+    if args.iter().any(|a| a == "--smoke") {
+        // QEMU opens its control port before it builds the devices, so a
+        // missing ROM file still ends it a moment later: give it time.
+        let mut vm = vm;
+        std::thread::sleep(Duration::from_secs(15));
+        if !vm.is_running() {
+            eprintln!("QEMU stopped: {}", vm.log.lock().trim());
+            std::process::exit(1);
+        }
+        let status = vm.qmp(&[serde_json::json!({"execute": "query-status"})]).expect("QMP");
+        println!("QEMU still running after 15 s: {status:?}");
+        vm.stop(Duration::from_secs(2));
+        return;
+    }
     let mut adb = loop {
         if let Ok(mut a) = adb::Adb::connect(vm.adb_addr(), Duration::from_secs(3)) {
             let _ = a.set_timeout(Duration::from_secs(60));

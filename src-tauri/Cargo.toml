@@ -1,6 +1,6 @@
 [package]
 name = "light-android-emulator"
-version = "0.2.1"
+version = "0.3.0"
 description = "A light Android emulator for Windows 10/11"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/toscani-tenekeu/light-android-emulator-for-windows"

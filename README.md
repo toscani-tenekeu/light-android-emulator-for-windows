@@ -11,9 +11,9 @@ The app is **one .exe** with everything inside: the app, the QEMU engine and an 
    - `LightAndroidEmulator_<version>_x64_Portable.zip`: nothing to install. Unzip anywhere (a USB drive works) and run `LightAndroidEmulator.exe`. Everything stays in the `data` folder next to it.
 2. Start it. The first start unpacks Android (about 1.1 GB). Later starts skip this.
 3. Android starts by itself. The first boot takes a few minutes, later boots are faster.
-4. To install an app, drag an `.apk` file onto the window, or press the download button on the right.
+4. To install an app, drag an `.apk` file onto the window, or press the install button in the side menu. A file dropped while Android is still starting installs once it is ready.
 
-Controls on the right: power, back, home, recent apps, volume, rotate, screenshot (saved to `Pictures\Light Android Emulator`), install APK, apps (open or uninstall), settings.
+Back, home and recent apps sit in a bar under the screen. The side menu on the left (power, volume, rotate, screenshot saved to `Pictures\Light Android Emulator`, install APK, apps, settings) hides itself and slides out when the mouse reaches the left edge; its pin button locks it open.
 
 The mouse works as a finger. The keyboard types into Android while the screen has focus (click it first). The mouse wheel scrolls.
 
@@ -53,7 +53,7 @@ npm ci
 tools/build-exe.sh            # writes release/LightAndroidEmulator_<version>_x64_Setup.exe and _Portable.zip
 ```
 
-A push to `master` whose version has no tag yet builds both files on GitHub Actions and publishes the release, with notes from `CHANGELOG.md` (same as Rekko).
+A push to `master` whose version has no tag yet builds both files on GitHub Actions, checks on Windows that the packed QEMU starts with only the files in the package, and publishes the release, with notes from `CHANGELOG.md` (same as Rekko).
 
 `tools/build-runtime.sh` downloads the pinned QEMU and Android files (`tools/runtime.env`, checked by SHA-256), and `tools/pack.py` appends them to the starter.
 

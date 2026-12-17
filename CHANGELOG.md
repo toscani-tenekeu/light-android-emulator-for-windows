@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0]
+
+Download `LightAndroidEmulator_0.3.0_x64_Setup.exe` (installer) or
+`LightAndroidEmulator_0.3.0_x64_Portable.zip`.
+
+- Fixed: on Windows Android stopped at launch with "failed to find romfile vgabios-virtio.bin".
+  The missing file is now included, and every build checks that QEMU starts on Windows with only
+  the files in the package.
+- New, simpler icon that stands out on the taskbar and the desktop.
+- Drag APK files onto the window to install them. Files dropped while Android is still starting
+  install as soon as it is ready.
+- The screen sits in a phone frame, with Back, Home and Recent apps in a bar under it.
+- The side menu is now on the left and hides itself: move the mouse to the left edge and it slides
+  out, move away and it folds back. The pin button at its bottom locks it open.
+
 ## [0.2.1]
 
 Download `LightAndroidEmulator_0.2.1_x64_Setup.exe` (installer) or
