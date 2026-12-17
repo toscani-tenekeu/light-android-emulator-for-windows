@@ -71,6 +71,7 @@ h2 {
   flex: 1;
   min-height: 0;
   display: flex;
+  background: radial-gradient(120% 80% at 50% 0%, #1c1c1f 0%, var(--bg) 70%);
 }
 
 /* ---------- the device stage ---------- */
@@ -82,16 +83,50 @@ h2 {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: radial-gradient(120% 80% at 50% 0%, #1c1c1f 0%, var(--bg) 70%);
+}
+/* The phone: a dark body with rounded corners, the screen inside it and the
+   Back, Home and Recent apps buttons underneath, like a real Android phone. */
+.phone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 34px;
+  background: #0b0b0c;
+  box-shadow: 0 0 0 1px #2c2c31, inset 0 0 0 1px #1a1a1d, 0 28px 70px rgba(0, 0, 0, 0.6);
+  animation: in 0.25s ease-out;
 }
 .bezel {
   position: relative;
   padding: 0;
-  border-radius: 18px;
-  background: #0b0b0c;
-  box-shadow: 0 0 0 6px #0b0b0c, 0 0 0 7px #2a2a2f, 0 24px 60px rgba(0, 0, 0, 0.55);
+  border-radius: 24px;
+  background: #000;
   overflow: hidden;
-  animation: in 0.25s ease-out;
+}
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  width: 100%;
+  max-width: 260px;
+}
+.nav-btn {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 36px;
+  border-radius: 18px;
+  color: var(--ink-2);
+  transition: background 0.12s, color 0.12s;
+}
+.nav-btn:hover:not(:disabled) {
+  background: #1d1d21;
+  color: var(--ink);
+}
+.nav-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.nav-btn:disabled {
+  opacity: 0.3;
 }
 .screen {
   display: block;
@@ -170,7 +205,8 @@ h2 {
 .chip {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  /* above the phone's navigation bar */
+  bottom: 92px;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -272,17 +308,78 @@ h2 {
 
 /* ---------- side rail ---------- */
 
+/* The side menu, on the left. By default it is folded away and slides out
+   when the mouse comes to the left edge; "locked" keeps it in place. */
 .rail {
-  flex: none;
-  width: 56px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  width: 60px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   padding: 12px 0;
   background: var(--surface);
-  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-radius: 0 18px 18px 0;
+  box-shadow: 14px 0 40px rgba(0, 0, 0, 0);
   overflow-y: auto;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.42s;
+  will-change: transform;
+}
+.rail.open {
+  transform: translateX(0);
+  visibility: visible;
+  box-shadow: 14px 0 40px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s;
+}
+.rail.pinned {
+  position: relative;
+  flex: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* The strip along the left edge that brings the menu out, with a small
+   handle so you can tell it is there. */
+.rail-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  width: 14px;
+}
+.rail-edge::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 4px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 2px;
+  background: #3a3a40;
+  transition: opacity 0.3s ease;
+}
+.rail-edge.hidden::after {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail,
+  .rail.open {
+    transition: none;
+  }
 }
 .rail-btn {
   flex: none;
@@ -327,24 +424,24 @@ h2 {
 .sheet {
   position: absolute;
   top: 0;
-  right: 56px;
+  left: 60px;
   bottom: 0;
   z-index: 4;
-  width: min(340px, calc(100% - 56px));
+  width: min(340px, calc(100% - 60px));
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px;
   background: var(--bg);
-  border-left: 1px solid var(--line);
-  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.35);
+  border-right: 1px solid var(--line);
+  box-shadow: 18px 0 40px rgba(0, 0, 0, 0.35);
   overflow-y: auto;
   animation: slide 0.18s ease-out;
 }
 @keyframes slide {
   from {
     opacity: 0;
-    transform: translateX(12px);
+    transform: translateX(-12px);
   }
 }
 .sheet.settings {

@@ -33,14 +33,23 @@ jobs:
         run: cargo test
       - name: Build the app (no Android inside)
         run: npx tauri build --no-bundle
+      - name: Build lae-cli for the QEMU smoke test
+        working-directory: src-tauri
+        run: cargo build --bin lae-cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lae-cli
+          path: |
+            src-tauri/target/debug/lae-cli.exe
+            src-tauri/target/debug/WebView2Loader.dll
+          if-no-files-found: warn
+          retention-days: 1
 
   exe:
     name: Single .exe with Android inside
     # The data disk needs mkfs.ext4, so the full .exe is built on Linux.
     needs: test
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,11 +74,60 @@ jobs:
           path: release/
           compression-level: 0
           retention-days: 7
+      # What the smoke test needs: QEMU and its firmware as packed, plus the
+      # Android kernel, initrd and the empty data disk (not the 900 MB ISO).
+      - name: Files for the QEMU smoke test
+        run: |
+          mkdir -p smoke/android
+          cp -r .build/runtime/qemu smoke/qemu
+          cp .build/runtime/android/kernel .build/runtime/android/initrd.img .build/runtime/android/userdata.qcow2 smoke/android/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qemu-smoke
+          path: smoke/
+          retention-days: 1
+
+  smoke:
+    name: QEMU starts on Windows with the packed files
+    # Starts the packed QEMU with the app's own command line (software mode)
+    # and fails if it quits, e.g. on a ROM file missing from the package.
+    needs: [test, exe]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qemu-smoke
+          path: runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: lae-cli
+          path: cli
+      - name: Start QEMU
+        shell: pwsh
+        run: |
+          New-Item -ItemType File runtime/android/android.iso | Out-Null
+          $env:LAE_RUNTIME = (Resolve-Path runtime).Path
+          $env:LAE_HOME = Join-Path $env:RUNNER_TEMP lae-home
+          ./cli/lae-cli.exe --tcg --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  publish:
+    name: Publish the release
+    needs: [exe, smoke]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LightAndroidEmulator
+          path: release
       # Like Rekko: a push to master whose version has no tag yet publishes
       # that version (tag, release with notes from CHANGELOG.md, the .exe and
       # the portable zip). A pushed v* tag does the same for that tag.
-      - name: Publish the release
-        if: github.event_name == 'push'
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
